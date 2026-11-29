@@ -1,22 +1,31 @@
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"]
 
-const unitOf = (n: number) => Math.min(Math.floor(Math.log(n) / Math.log(1024)), UNITS.length - 1)
+const unitOf = (n: number, base = 1024) => Math.min(Math.floor(Math.log(n) / Math.log(base)), UNITS.length - 1)
+
+/**
+ * How the node's provider counts a GB (the hub's `traffic_base`): 1000 for one
+ * counting in thousands, else 1024, which is also what a hub predating the field
+ * means. Only the node's own traffic is written in it; rates, memory and disk,
+ * and totals across nodes stay 1024-based.
+ */
+export const baseOf = (node: { traffic_base?: number }) => (node.traffic_base === 1000 ? 1000 : 1024)
 
 /**
  * 1024-based, as VPS dashboards and `df` report bytes, but labelled MB/GB the way
  * `df -h` and hosting plans write them: no plan is sold as "1000 GiB", and the two
- * extra letters push the memory and traffic lines past their column.
+ * extra letters push the memory and traffic lines past their column. `base` 1000
+ * writes a node's traffic the way a provider counting in thousands does (`baseOf`).
  *
  * Three significant digits by default. Two decimals throughout would end the
  * card's lines in an ellipsis on a four-column grid; a pair sharing a unit
  * recovers them through pair() below.
  */
-export function bytes(n: number, digits?: number): string {
+export function bytes(n: number, digits?: number, base = 1024): string {
   // `< 1` rather than `< 0`: a fraction of a byte puts `unitOf` at -1 and prints
   // "512 undefined".
   if (!n || n < 1) return "0 B"
-  const i = unitOf(n)
-  const v = n / 1024 ** i
+  const i = unitOf(n, base)
+  const v = n / base ** i
   return `${v.toFixed(i === 0 ? 0 : (digits ?? (v >= 100 ? 0 : v >= 10 ? 1 : 2)))} ${UNITS[i]}`
 }
 
@@ -26,13 +35,13 @@ export function bytes(n: number, digits?: number): string {
  * the four-column grid provides, where separate units require 132px. A pair
  * spanning two units has nothing to save and falls back to bytes().
  */
-export function pair(used: number, total: number): string {
-  if (used > 0 && total > 0 && unitOf(used) === unitOf(total)) {
-    const i = unitOf(total)
-    const f = (n: number) => (n / 1024 ** i).toFixed(i === 0 ? 0 : 2)
+export function pair(used: number, total: number, base = 1024): string {
+  if (used > 0 && total > 0 && unitOf(used, base) === unitOf(total, base)) {
+    const i = unitOf(total, base)
+    const f = (n: number) => (n / base ** i).toFixed(i === 0 ? 0 : 2)
     return `${f(used)} / ${f(total)} ${UNITS[i]}`
   }
-  return `${bytes(used)} / ${bytes(total)}`
+  return `${bytes(used, undefined, base)} / ${bytes(total, undefined, base)}`
 }
 
 /**

@@ -4,7 +4,7 @@
 //
 // Nothing imports it, so the bundle never includes it.
 import {
-  axisBytes, axisTop, bytes, cpuName, cycle, daysUntil, deployed, despike, fleetParts, money, osName, pair, percent, quarters,
+  axisBytes, axisTop, baseOf, bytes, cpuName, cycle, daysUntil, deployed, despike, fleetParts, money, osName, pair, percent, quarters,
   RATE_FLOOR, rateAxis, sinceSeen, tickClock, timeTicks, uptime, windows, withGaps,
 } from "./format.ts"
 
@@ -202,6 +202,15 @@ eq(fleetParts([never]), ["1 个未接入"], "只有未接入时不报离线")
 eq(fleetParts([{ online: false, cpu_cores: 0, mem_total: 512 }]), ["1 个离线"], "只知道内存也算接入过")
 eq(fleetParts([{ online: true, cpu_cores: 0, mem_total: 0 }]), ["全部在线"], "刚连上、还没上报的节点算在线")
 eq(deployed(never), false, "deployed(从没上报)")
+
+// A provider counting in thousands: the node's own traffic in its GB, a hub
+// without the field and any other value in 1024s.
+eq(baseOf({ traffic_base: 1000 }), 1000, "baseOf 1000")
+eq(baseOf({}), 1024, "baseOf 旧版 hub")
+eq(baseOf({ traffic_base: 7 }), 1024, "baseOf 别的值")
+eq(bytes(1e12, undefined, 1000), "1.00 TB", "bytes 千进制")
+eq(pair(5e11, 1e12, 1000), "500 GB / 1.00 TB", "pair 千进制跨单位")
+eq(pair(4e11, 8e11, 1000), "400.00 / 800.00 GB", "pair 千进制同单位")
 
 if (failed) {
   console.error(`\n${failed} 项不通过`)

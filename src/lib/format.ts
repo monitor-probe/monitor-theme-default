@@ -59,6 +59,14 @@ export function rate(n: number): string {
   return `${bytes(n, 1)}/s`
 }
 
+/** Public report details, with each optional field kept independent. */
+export function reportLines(node: { report_domain?: string; interval?: number }): string[] {
+  const lines: string[] = []
+  if (node.report_domain !== undefined) lines.push(`上报域名：${node.report_domain}`)
+  if (node.interval !== undefined) lines.push(`上报频率：${node.interval} 秒/次`)
+  return lines
+}
+
 /** Not capped: a plan used past its quota reads as 209%, not 100%. */
 export function percent(used: number, total: number): number {
   return total > 0 ? (used / total) * 100 : 0

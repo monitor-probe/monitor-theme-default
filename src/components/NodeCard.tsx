@@ -1,5 +1,5 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type Ref } from "react"
-import { ArrowDown, ArrowUp, ServerOff } from "lucide-react"
+import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from "react"
+import { ArrowDown, ArrowUp, Check, Copy, ServerOff } from "lucide-react"
 import {
   siAlmalinux, siAlpinelinux, siArchlinux, siCentos, siDebian, siFedora, siLinux, siOpensuse, siRedhat,
   siRockylinux, siUbuntu, type SimpleIcon,
@@ -9,7 +9,9 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Meter } from "@/components/Meter"
 import type { Node } from "@/lib/api"
-import { baseOf, bytes, daysUntil, deployed, FOREVER, osName, pair, percent, rate, sinceSeen, uptime } from "@/lib/format"
+import {
+  baseOf, bytes, daysUntil, deployed, FOREVER, osName, pair, percent, rate, reportLines, sinceSeen, uptime,
+} from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // Emitted as files and fetched on first use, so a page carries only the flags its
@@ -151,6 +153,47 @@ function Expiry({ node }: { node: Node }) {
   )
 }
 
+function ReportDomain({ domain }: { domain: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle")
+  useEffect(() => {
+    if (state === "idle") return
+    const timer = setTimeout(() => setState("idle"), 2000)
+    return () => clearTimeout(timer)
+  }, [state])
+
+  const copy = async (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    try {
+      await navigator.clipboard.writeText(domain)
+      setState("copied")
+    } catch {
+      setState("failed")
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={(event) => void copy(event)}
+      onKeyDown={(event) => event.stopPropagation()}
+      className="flex w-full cursor-copy items-start gap-1 text-left hover:text-foreground"
+      title={state === "copied" ? "已复制" : state === "failed" ? "复制失败" : "点击复制上报域名"}
+      aria-label={`上报域名：${domain}，点击复制`}
+    >
+      <span className="shrink-0">上报域名：</span>
+      <span className="min-w-0 flex-1 whitespace-normal break-all">{domain}</span>
+      {state === "copied"
+        ? <Check className="mt-0.5 size-3 shrink-0" aria-hidden />
+        : state === "failed"
+          ? <span className="shrink-0 text-destructive">复制失败</span>
+          : <Copy className="mt-0.5 size-3 shrink-0" aria-hidden />}
+      <span className="sr-only" aria-live="polite">
+        {state === "copied" ? "已复制" : state === "failed" ? "复制失败" : ""}
+      </span>
+    </button>
+  )
+}
+
 /**
  * A card that holds still while it is off screen. Every frame replaces every
  * node while a screen shows a dozen cards, and rendering all of them would cost
@@ -187,6 +230,7 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
   ref: Ref<HTMLDivElement>
 }) {
   const m = node.metrics
+  const reports = reportLines(node)
   // A machine that reported and then stopped. One never connected has its own
   // short card below and is not an outage.
   const down = !node.online && deployed(node)
@@ -208,7 +252,7 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(node.id))}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <Country node={node} />
             <h3 className="truncate font-medium" title={node.name}>{node.name}</h3>
@@ -228,6 +272,15 @@ const LiveCard = memo(function LiveCard({ node, onOpen, ref }: {
           <Expiry node={node} />
         </div>
       </div>
+      {reports.length > 0 && (
+        <div className="mt-1 w-full space-y-0.5 text-xs text-muted-foreground">
+          {reports.map((line) => (
+            node.report_domain !== undefined && line === `上报域名：${node.report_domain}`
+              ? <ReportDomain key={line} domain={node.report_domain} />
+              : <p key={line} className="break-all">{line}</p>
+          ))}
+        </div>
+      )}
 
       {/* One layout for both states: a disconnected node still knows its
           cores, memory, disk size and traffic totals, so its card keeps the

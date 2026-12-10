@@ -65,6 +65,10 @@ export type Node = {
   month_tx: number
   /** This period's usage as the plan meters it (`traffic_mode`). Absent on older hubs. */
   month_used?: number
+  /** The domain the agent most recently used for WebSocket reports. Only present when public. */
+  report_domain?: string
+  /** Average report interval in seconds. Absent until two reports have arrived. */
+  interval?: number
   month_start: string
   day_rx: number
   day_tx: number

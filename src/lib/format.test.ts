@@ -5,7 +5,7 @@
 // Nothing imports it, so the bundle never includes it.
 import {
   axisBytes, axisTop, baseOf, bytes, cpuName, cycle, daysUntil, deployed, despike, fleetParts, money, osName, pair, percent, quarters,
-  RATE_FLOOR, rateAxis, sinceSeen, tickClock, timeTicks, uptime, windows, withGaps,
+  RATE_FLOOR, rateAxis, reportLines, sinceSeen, tickClock, timeTicks, uptime, windows, withGaps,
 } from "./format.ts"
 
 let failed = 0
@@ -76,6 +76,17 @@ eq(axis(1024, 1024), [["1 KB", "10 KB"], ["1 KB", "10 KB"]], "正好落在档上
 eq(axis(0, 0), [["1 KB", "10 KB"], ["1 KB", "10 KB"]], "全是零")
 eq(axis(Infinity, 0), [["1 KB", "10 KB"], ["1 KB", "10 KB"]], "空窗口：最小值的初值是 Infinity")
 eq(RATE_FLOOR, 1024, "底是 1 KB/s")
+
+// reportLines: optional fields are independent, and the values are shown as
+// received without converting the interval.
+eq(reportLines({ report_domain: "hub.example.com", interval: 5 }), ["上报域名：hub.example.com", "上报频率：5 秒/次"], "同时存在")
+eq(reportLines({ report_domain: "hub.example.com" }), ["上报域名：hub.example.com"], "只有域名")
+eq(reportLines({ interval: 5 }), ["上报频率：5 秒/次"], "只有频率")
+eq(reportLines({}), [], "两个字段都不存在")
+eq(reportLines({ report_domain: "very-long-domain-name.".repeat(5) + "example.com" }), [
+  `上报域名：${"very-long-domain-name.".repeat(5)}example.com`,
+], "长域名原样保留")
+eq(reportLines({ interval: 3600 }), ["上报频率：3600 秒/次"], "大间隔直接显示秒")
 
 // timeTicks: round clock values, phased on local midnight rather than the epoch,
 // and never more than requested.

@@ -9,8 +9,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Country, Status } from "@/components/NodeCard"
 import { api, type Node } from "@/lib/api"
 import {
-  axisBytes, axisTop, baseOf, bytes, clockFor, cycle, despike, quarters, cpuName, FOREVER, money, osName, rate, RATE_FLOOR,
-  rateAxis, tickClock, timeTicks, windows, withGaps,
+  axisBytes, axisTop, baseOf, bytes, clockFor, cycle, despike, latencyAxis, quarters, cpuName, FOREVER, money, osName, rate,
+  RATE_FLOOR, rateAxis, tickClock, timeTicks, windows, withGaps,
 } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -311,9 +311,11 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
   const data = answer?.query === query ? answer.data : null
   const failed = answer?.query === query ? answer.failed : ""
   // Where the brush has been dragged, so the axis reticks for the visible span
-  // rather than retaining the whole window's ticks. A new request starts unzoomed.
-  const [zoomed, setZoomed] = useState<{ query: string; range: [number, number] } | null>(null)
-  const zoom = zoomed?.query === query ? zoomed.range : null
+  // rather than retaining the whole window's ticks. Tagged with the answer rather
+  // than its request: a tab left and reopened repeats the request, but mounts a
+  // new chart, whose brush starts at the whole window.
+  const [zoomed, setZoomed] = useState<{ of: History; range: [number, number] } | null>(null)
+  const zoom = data && zoomed?.of === data ? zoomed.range : null
   // Where the chart begins on screen, so its height can occupy the remainder.
   const [chartTop, setChartTop] = useState(0)
   const [chartColumn, setChartColumn] = useState<HTMLDivElement | null>(null)
@@ -497,6 +499,17 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
     }
   }
 
+  const last = pingRows.length - 1
+  const [from, to] = zoom ? zoom.map((i) => Math.min(i, last)) : [0, last]
+  // The extent of what is drawn between the brush handles. The band counts only
+  // with one probe on screen, where it is drawn.
+  const drawn = shownProbes.map((s) => `${smooth ? "s" : "t"}${s.id}`)
+  if (shownProbes.length === 1) drawn.push(`${smooth ? "c" : "b"}${shownProbes[0].id}`)
+  let [low, high] = [Infinity, -Infinity]
+  for (const row of pingRows.slice(from, to + 1)) {
+    for (const v of drawn.flatMap((key) => row[key] ?? [])) [low, high] = [Math.min(low, v), Math.max(high, v)]
+  }
+
   return (
     <>
       <div className="space-y-2 border-t pt-4">
@@ -557,29 +570,25 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                 ? { height: `calc(100svh - ${Math.round(chartTop)}px - 1rem)` }
                 : undefined
             }
-            className="flex min-h-72 flex-col gap-3">
-            {/* `min-h-0` is what makes `flex-1` a real number rather than the
-                content's own height: ResponsiveContainer reads its parent, and
-                a flex child not told it may shrink reports whatever the SVG
-                last was. The column above has a height in pixels, so this
-                resolves at layout instead of coming back 0. */}
-            <div className="min-h-0 w-full flex-1 text-muted-foreground">
+            className="flex min-h-fit flex-col gap-3">
+            {/* A basis in pixels and `min-h-0`, so the height comes from the
+                column rather than from the content: ResponsiveContainer reads
+                its parent, which would otherwise report whatever the SVG last
+                was. The basis is also the least it takes. Nine probes are five
+                rows of chips on a phone, and the page grows to hold them, where
+                a chart that gave up the room would be left a plot of 60 px. */}
+            <div className="min-h-0 w-full shrink-0 grow basis-60 text-muted-foreground">
               {shownProbes.length === 0 ? (
                 <p className="py-8 text-center text-sm">没有选中任何探测</p>
               ) : (
                 <ResponsiveContainer>
                   <ComposedChart data={pingRows}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
-                    <XAxis
-                      {...timeAxis(
-                        pingRows,
-                        Math.min(zoom?.[0] ?? 0, pingRows.length - 1),
-                        Math.min(zoom?.[1] ?? pingRows.length - 1, pingRows.length - 1),
-                      )}
-                    />
+                    <XAxis {...timeAxis(pingRows, from, to)} />
                     {/* Not anchored at zero: these lines live in a narrow band
-                        far from it, and zero flattens every wobble. */}
-                    <YAxis unit="ms" width={52} domain={["auto", "auto"]} {...AXIS} />
+                        far from it, and zero flattens every wobble. Nothing to
+                        fit when every ping in view timed out. */}
+                    <YAxis unit="ms" width={52} interval={0} {...(low <= high ? latencyAxis(low, high) : {})} {...AXIS} />
                     <Tooltip
                       {...TOOLTIP}
                       // The line is drawn from what answered, so without this a
@@ -637,7 +646,7 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                       tickFormatter={clockFor(hours)}
                       className="fill-muted"
                       stroke="var(--color-muted-foreground)"
-                      onChange={(r) => setZoomed({ query, range: [r.startIndex ?? 0, r.endIndex ?? pingRows.length - 1] })}
+                      onChange={(r) => setZoomed({ of: data, range: [r.startIndex ?? 0, r.endIndex ?? last] })}
                     />
                   </ComposedChart>
                 </ResponsiveContainer>
@@ -656,9 +665,12 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                     <button
                       key={s.id}
                       aria-pressed={shown}
-                      onClick={() =>
+                      onClick={() => {
                         setHiddenProbes((h) => (shown ? [...h, s.id] : h.filter((id) => id !== s.id)))
-                      }
+                        // Hiding the last probe unmounts the chart, and its
+                        // brush returns to the whole window.
+                        if (shown && shownProbes.length === 1) setZoomed(null)
+                      }}
                       // Switched off in the muted text colour rather than faded
                       // as a whole: at 40% opacity the name would measure 2.6:1.
                       className={cn(

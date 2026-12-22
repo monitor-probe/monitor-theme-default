@@ -9,8 +9,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Country, Status } from "@/components/NodeCard"
 import { api, type Node } from "@/lib/api"
 import {
-  axisBytes, axisTop, baseOf, bytes, clockFor, cycle, despike, quarters, cpuName, FOREVER, money, osName, rate, RATE_FLOOR,
-  rateAxis, tickClock, timeTicks, windows, withGaps,
+  axisBytes, axisTop, baseOf, bytes, clockFor, cycle, despike, latencyAxis, quarters, cpuName, FOREVER, money, osName, rate,
+  RATE_FLOOR, rateAxis, tickClock, timeTicks, windows, withGaps,
 } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -497,6 +497,17 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
     }
   }
 
+  const last = pingRows.length - 1
+  const [from, to] = zoom ? zoom.map((i) => Math.min(i, last)) : [0, last]
+  // The extent of what is drawn between the brush handles. The band counts only
+  // with one probe on screen, where it is drawn.
+  const drawn = shownProbes.map((s) => `${smooth ? "s" : "t"}${s.id}`)
+  if (shownProbes.length === 1) drawn.push(`${smooth ? "c" : "b"}${shownProbes[0].id}`)
+  let [low, high] = [Infinity, -Infinity]
+  for (const row of pingRows.slice(from, to + 1)) {
+    for (const v of drawn.flatMap((key) => row[key] ?? [])) [low, high] = [Math.min(low, v), Math.max(high, v)]
+  }
+
   return (
     <>
       <div className="space-y-2 border-t pt-4">
@@ -570,16 +581,11 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                 <ResponsiveContainer>
                   <ComposedChart data={pingRows}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
-                    <XAxis
-                      {...timeAxis(
-                        pingRows,
-                        Math.min(zoom?.[0] ?? 0, pingRows.length - 1),
-                        Math.min(zoom?.[1] ?? pingRows.length - 1, pingRows.length - 1),
-                      )}
-                    />
+                    <XAxis {...timeAxis(pingRows, from, to)} />
                     {/* Not anchored at zero: these lines live in a narrow band
-                        far from it, and zero flattens every wobble. */}
-                    <YAxis unit="ms" width={52} domain={["auto", "auto"]} {...AXIS} />
+                        far from it, and zero flattens every wobble. Nothing to
+                        fit when every ping in view timed out. */}
+                    <YAxis unit="ms" width={52} interval={0} {...(low <= high ? latencyAxis(low, high) : {})} {...AXIS} />
                     <Tooltip
                       {...TOOLTIP}
                       // The line is drawn from what answered, so without this a
@@ -637,7 +643,7 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                       tickFormatter={clockFor(hours)}
                       className="fill-muted"
                       stroke="var(--color-muted-foreground)"
-                      onChange={(r) => setZoomed({ query, range: [r.startIndex ?? 0, r.endIndex ?? pingRows.length - 1] })}
+                      onChange={(r) => setZoomed({ query, range: [r.startIndex ?? 0, r.endIndex ?? last] })}
                     />
                   </ComposedChart>
                 </ResponsiveContainer>

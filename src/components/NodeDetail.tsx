@@ -648,7 +648,9 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                         height={22}
                         travellerWidth={8}
                         tickFormatter={clockFor(hours)}
-                        className="fill-muted"
+                        // A prop rather than a class: recharts writes fill="#fff" onto the
+                        // rect itself, which a class cannot override.
+                        fill="var(--color-muted)"
                         stroke="var(--color-muted-foreground)"
                         onChange={(r) => setZoomed({ of: data, range: [r.startIndex ?? 0, r.endIndex ?? last] })}
                       />

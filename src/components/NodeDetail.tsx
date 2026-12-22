@@ -570,13 +570,14 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                 ? { height: `calc(100svh - ${Math.round(chartTop)}px - 1rem)` }
                 : undefined
             }
-            className="flex min-h-72 flex-col gap-3">
-            {/* `min-h-0` is what makes `flex-1` a real number rather than the
-                content's own height: ResponsiveContainer reads its parent, and
-                a flex child not told it may shrink reports whatever the SVG
-                last was. The column above has a height in pixels, so this
-                resolves at layout instead of coming back 0. */}
-            <div className="min-h-0 w-full flex-1 text-muted-foreground">
+            className="flex min-h-fit flex-col gap-3">
+            {/* A basis in pixels and `min-h-0`, so the height comes from the
+                column rather than from the content: ResponsiveContainer reads
+                its parent, which would otherwise report whatever the SVG last
+                was. The basis is also the least it takes. Nine probes are five
+                rows of chips on a phone, and the page grows to hold them, where
+                a chart that gave up the room would be left a plot of 60 px. */}
+            <div className="min-h-0 w-full shrink-0 grow basis-60 text-muted-foreground">
               {shownProbes.length === 0 ? (
                 <p className="py-8 text-center text-sm">没有选中任何探测</p>
               ) : (

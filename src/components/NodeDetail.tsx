@@ -638,16 +638,21 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                         connectNulls
                       />
                     ))}
-                    {/* Drag either handle to zoom into a stretch of the trend. */}
-                    <Brush
-                      dataKey="ts"
-                      height={22}
-                      travellerWidth={8}
-                      tickFormatter={clockFor(hours)}
-                      className="fill-muted"
-                      stroke="var(--color-muted-foreground)"
-                      onChange={(r) => setZoomed({ of: data, range: [r.startIndex ?? 0, r.endIndex ?? last] })}
-                    />
+                    {/* Drag either handle to zoom into a stretch of the trend. Pressing
+                        one focuses it, and recharts answers focus anywhere in the chart
+                        with a tooltip on the first point, which would stay until the
+                        focus left. */}
+                    <g onFocus={(e) => e.stopPropagation()}>
+                      <Brush
+                        dataKey="ts"
+                        height={22}
+                        travellerWidth={8}
+                        tickFormatter={clockFor(hours)}
+                        className="fill-muted"
+                        stroke="var(--color-muted-foreground)"
+                        onChange={(r) => setZoomed({ of: data, range: [r.startIndex ?? 0, r.endIndex ?? last] })}
+                      />
+                    </g>
                   </ComposedChart>
                 </ResponsiveContainer>
               )}

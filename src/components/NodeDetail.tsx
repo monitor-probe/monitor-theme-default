@@ -311,9 +311,11 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
   const data = answer?.query === query ? answer.data : null
   const failed = answer?.query === query ? answer.failed : ""
   // Where the brush has been dragged, so the axis reticks for the visible span
-  // rather than retaining the whole window's ticks. A new request starts unzoomed.
-  const [zoomed, setZoomed] = useState<{ query: string; range: [number, number] } | null>(null)
-  const zoom = zoomed?.query === query ? zoomed.range : null
+  // rather than retaining the whole window's ticks. Tagged with the answer rather
+  // than its request: a tab left and reopened repeats the request, but mounts a
+  // new chart, whose brush starts at the whole window.
+  const [zoomed, setZoomed] = useState<{ of: History; range: [number, number] } | null>(null)
+  const zoom = data && zoomed?.of === data ? zoomed.range : null
   // Where the chart begins on screen, so its height can occupy the remainder.
   const [chartTop, setChartTop] = useState(0)
   const [chartColumn, setChartColumn] = useState<HTMLDivElement | null>(null)
@@ -643,7 +645,7 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                       tickFormatter={clockFor(hours)}
                       className="fill-muted"
                       stroke="var(--color-muted-foreground)"
-                      onChange={(r) => setZoomed({ query, range: [r.startIndex ?? 0, r.endIndex ?? last] })}
+                      onChange={(r) => setZoomed({ of: data, range: [r.startIndex ?? 0, r.endIndex ?? last] })}
                     />
                   </ComposedChart>
                 </ResponsiveContainer>
@@ -662,9 +664,12 @@ const NodeHistory = memo(function NodeHistory({ nodeId, historyDays, memTotal, d
                     <button
                       key={s.id}
                       aria-pressed={shown}
-                      onClick={() =>
+                      onClick={() => {
                         setHiddenProbes((h) => (shown ? [...h, s.id] : h.filter((id) => id !== s.id)))
-                      }
+                        // Hiding the last probe unmounts the chart, and its
+                        // brush returns to the whole window.
+                        if (shown && shownProbes.length === 1) setZoomed(null)
+                      }}
                       // Switched off in the muted text colour rather than faded
                       // as a whole: at 40% opacity the name would measure 2.6:1.
                       className={cn(
